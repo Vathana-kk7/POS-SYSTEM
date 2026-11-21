@@ -19,7 +19,10 @@ class SaleService
 {
     private const MAX_TOTAL_CENTS = 999999999999;
 
-    public function __construct(private SaleRepositoryInterface $repo) {}
+    public function __construct(
+        private SaleRepositoryInterface $repo,
+        private InvoiceService $invoiceService,
+    ) {}
 
     public function all(array $filters, int $perPage = 20): LengthAwarePaginator
     {
@@ -138,6 +141,7 @@ class SaleService
                 ]);
 
                 $this->repo->createItems($sale, $saleItems);
+                $this->invoiceService->createForSale($this->repo->findById((int) $sale->id));
                 foreach ($stockChanges as $change) {
                     /** @var Product $product */
                     $product = $change['product'];

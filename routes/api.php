@@ -8,6 +8,7 @@ use App\Http\Controllers\BrandController;
 use App\Http\Controllers\CategoryController;
 use App\Http\Controllers\CustomerController;
 use App\Http\Controllers\GoodsReceiptController;
+use App\Http\Controllers\InvoiceController;
 use App\Http\Controllers\OrderController;
 use App\Http\Controllers\OrderItemController;
 use App\Http\Controllers\OrderPaymentMethodController;
@@ -64,6 +65,7 @@ Route::middleware('web')->group(function () {
 
         // Admin + Manager
         Route::middleware('role:Admin,Manager')->group(function () {
+            Route::post('/invoices/{id}/cancel', [InvoiceController::class, 'cancel']);
             Route::get('/bank', [BankController::class, 'index']);
             Route::post('/supplier/import', [SupplierController::class, 'import']);
             Route::get('/supplier/export/excel', [SupplierController::class, 'exportExcel']);
@@ -108,6 +110,12 @@ Route::middleware('web')->group(function () {
 
         // Admin + Manager + Staff
         Route::middleware('role:Admin,Manager,Staff')->group(function () {
+            Route::get('/invoices', [InvoiceController::class, 'index']);
+            Route::get('/invoices/{id}', [InvoiceController::class, 'show']);
+            Route::get('/invoices/{id}/payments', [InvoiceController::class, 'payments']);
+            Route::get('/invoices/{id}/timeline', [InvoiceController::class, 'timeline']);
+            Route::get('/invoices/{id}/download', [InvoiceController::class, 'download']);
+            Route::post('/invoices/{id}/payments', [InvoiceController::class, 'recordPayment']);
             Route::post('/customer/import', [CustomerController::class, 'import']);
             Route::get('/customer/export/excel', [CustomerController::class, 'exportExcel']);
             Route::get('/customer/export/pdf', [CustomerController::class, 'exportPdf']);

@@ -22,6 +22,8 @@ class PendingOrderService
 {
     private const MAX_TOTAL_CENTS = 999999999999;
 
+    public function __construct(private InvoiceService $invoiceService) {}
+
     public function pendingOrders(string $search = '', int $perPage = 100): LengthAwarePaginator
     {
         $query = Order::query()
@@ -350,6 +352,8 @@ class PendingOrderService
                     'paid_at' => now(),
                 ]);
             }
+            $sale->load(['customer', 'cashier', 'items']);
+            $this->invoiceService->createForSale($sale, $order->payments()->get());
             $order->order_status = 'completed';
             $order->payment_status = 'paid';
             $order->save();

@@ -7,11 +7,13 @@ use App\Repositories\BrandRepository;
 use App\Repositories\CategoryRepository;
 use App\Repositories\CustomerRepository;
 use App\Repositories\GoodsReceiptRepository;
+use App\Repositories\InvoiceRepository;
 use App\Repositories\Interfaces\BankRepositoryInterface;
 use App\Repositories\Interfaces\BrandRepositoryInterface;
 use App\Repositories\Interfaces\CategoryRepositoryInterface;
 use App\Repositories\Interfaces\CustomerRepositoryInterface;
 use App\Repositories\Interfaces\GoodsReceiptRepositoryInterface;
+use App\Repositories\Interfaces\InvoiceRepositoryInterface;
 use App\Repositories\Interfaces\OrderItemRepositoryInterface;
 use App\Repositories\Interfaces\OrderPaymentMethodRepositoryInterface;
 use App\Repositories\Interfaces\OrderRepositoryInterface;
@@ -85,6 +87,10 @@ class AppServiceProvider extends ServiceProvider
         $this->app->bind(
             GoodsReceiptRepositoryInterface::class,
             GoodsReceiptRepository::class,
+        );
+        $this->app->bind(
+            InvoiceRepositoryInterface::class,
+            InvoiceRepository::class,
         );
         $this->app->bind(
             StockmovementRepositoryInterface::class,

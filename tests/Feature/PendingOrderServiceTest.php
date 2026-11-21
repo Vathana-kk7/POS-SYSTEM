@@ -3,14 +3,19 @@
 namespace Tests\Feature;
 
 use App\Models\Customer;
+use App\Models\Invoice;
 use App\Models\Order;
 use App\Models\Product;
 use App\Models\Warehouse;
 use App\Models\WarehouseStock;
+use App\Http\Resources\InvoiceResource;
 use App\Repositories\SaleRepository;
 use App\Services\PendingOrderService;
+use App\Services\InvoiceService;
 use App\Services\SaleService;
 use App\DTO\Sale\CreateSaleDTO;
+use App\DTO\Invoice\RecordInvoicePaymentDTO;
+use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
@@ -33,7 +38,9 @@ class PendingOrderServiceTest extends TestCase
         Schema::create('customers', function (Blueprint $table) {
             $table->id();
             $table->string('name');
-            $table->string('phone');
+            $table->string('email')->nullable();
+            $table->string('phone')->nullable();
+            $table->text('address')->nullable();
             $table->string('status')->default('Active');
             $table->timestamps();
         });
@@ -142,6 +149,12 @@ class PendingOrderServiceTest extends TestCase
             $table->decimal('subtotal', 12, 2);
             $table->timestamps();
         });
+        $migrationExitCode = Artisan::call('migrate', [
+            '--path' => database_path('migrations/2026_11_19_000001_create_invoice_tables.php'),
+            '--realpath' => true,
+            '--force' => true,
+        ]);
+        $this->assertSame(0, $migrationExitCode, Artisan::output());
         Schema::create('stock_movements_tabel', function (Blueprint $table) {
             $table->id();
             $table->unsignedBigInteger('product_id');
@@ -231,7 +244,7 @@ class PendingOrderServiceTest extends TestCase
         $this->createOrder($customer, $product, 1);
 
         try {
-            (new SaleService(new SaleRepository()))->create(new CreateSaleDTO(
+            (new SaleService(new SaleRepository(), app(InvoiceService::class)))->create(new CreateSaleDTO(
                 idempotency_key: (string) Str::uuid(),
                 customer_id: null,
                 user_id: 1,
@@ -273,12 +286,117 @@ class PendingOrderServiceTest extends TestCase
         $this->assertSame(1, (int) $product->fresh()->stock_qty);
         $this->assertSame(1, (int) $warehouse->stocks()->where('product_id', $product->id)->value('quantity'));
         $this->assertDatabaseCount('sales', 1);
+        $this->assertDatabaseCount('invoices', 1);
+        $this->assertDatabaseCount('invoice_payments', 2);
+        $this->assertDatabaseCount('invoice_events', 3);
+        $this->assertDatabaseHas('invoice_payments', [
+            'amount' => '5.00',
+            'payment_method' => 'cash',
+        ]);
+        $this->assertDatabaseHas('invoice_payments', [
+            'amount' => '195.00',
+            'payment_method' => 'card',
+        ]);
+        $invoice = app(InvoiceService::class)->findById(Invoice::query()->value('id'));
+        $resource = (new InvoiceResource($invoice))->resolve();
+        $this->assertSame('paid', $resource['status']);
+        $this->assertCount(1, $resource['items']);
+        $this->assertCount(2, $resource['payments']);
+        $this->assertCount(3, $resource['timeline']);
+        $pdf = Pdf::loadView('invoices.pdf', ['invoice' => $resource])->setPaper('a4')->output();
+        $this->assertStringStartsWith('%PDF-', $pdf);
         $this->assertStringContainsString('CPU / Generation: I5-3', $result['sale']->notes);
         $this->assertStringContainsString('RAM: 8G', $result['sale']->notes);
         $this->assertStringContainsString('Storage: SSD-128', $result['sale']->notes);
         $this->assertStringContainsString('Customer requested setup.', $result['sale']->notes);
         $this->assertDatabaseCount('sale_items', 1);
         $this->assertDatabaseCount('stock_movements_tabel', 1);
+    }
+
+    public function test_completed_pos_sale_creates_one_invoice_with_sale_snapshots(): void
+    {
+        [$customer, $product] = $this->createInventoryFixture(2);
+        $sale = (new SaleService(new SaleRepository(), app(InvoiceService::class)))->create(new CreateSaleDTO(
+            idempotency_key: (string) Str::uuid(),
+            customer_id: $customer->id,
+            user_id: 1,
+            payment_method: 'cash',
+            amount_paid: '100.00',
+            discount: '0.00',
+            items: [['product_id' => $product->id, 'quantity' => 1]],
+        ));
+        $invoice = Invoice::query()->where('sale_id', $sale->id)->firstOrFail();
+
+        $this->assertSame($sale->invoice_no, $invoice->invoice_no);
+        $this->assertSame('Customer Example', $invoice->bill_to_name);
+        $this->assertSame('100.00', $invoice->total_amount);
+        $this->assertSame('paid', $invoice->status);
+        $this->assertDatabaseCount('invoice_payments', 1);
+
+        $invoices = app(InvoiceService::class)->paginate([
+            'search' => 'Customer Example',
+            'status' => 'paid',
+        ], 10);
+        $this->assertSame([$invoice->id], $invoices->getCollection()->pluck('id')->all());
+    }
+
+    public function test_invoice_payments_update_balance_without_overpayment(): void
+    {
+        [$customer, $product] = $this->createInventoryFixture(2);
+        $order = $this->createOrder($customer, $product, 1);
+        $sale = app(PendingOrderService::class)->convertToSale($order->id, 1)['sale'];
+        $invoice = Invoice::query()->where('sale_id', $sale->id)->firstOrFail();
+        $invoice->payments()->delete();
+        $invoice->update([
+            'amount_paid' => '0.00',
+            'balance_due' => '100.00',
+            'status' => 'unpaid',
+        ]);
+
+        $partiallyPaid = app(InvoiceService::class)->recordPayment(
+            $invoice->id,
+            1,
+            new RecordInvoicePaymentDTO('40.00', 'cash'),
+        );
+        $this->assertSame('partially_paid', $partiallyPaid->status);
+        $this->assertSame('40.00', $partiallyPaid->amount_paid);
+        $this->assertSame('60.00', $partiallyPaid->balance_due);
+
+        try {
+            app(InvoiceService::class)->recordPayment(
+                $invoice->id,
+                1,
+                new RecordInvoicePaymentDTO('60.01', 'cash'),
+            );
+            $this->fail('A payment greater than the balance must be rejected.');
+        } catch (ValidationException $exception) {
+            $this->assertArrayHasKey('amount', $exception->errors());
+        }
+
+        $paid = app(InvoiceService::class)->recordPayment(
+            $invoice->id,
+            1,
+            new RecordInvoicePaymentDTO('60.00', 'bank_transfer'),
+        );
+        $this->assertSame('paid', $paid->status);
+        $this->assertSame('0.00', $paid->balance_due);
+        $this->assertSame('100.00', $paid->total_amount);
+        $this->assertDatabaseCount('invoice_payments', 2);
+    }
+
+    public function test_cancelling_invoice_preserves_payment_history_and_sale(): void
+    {
+        [$customer, $product] = $this->createInventoryFixture(2);
+        $order = $this->createOrder($customer, $product, 1);
+        $sale = app(PendingOrderService::class)->convertToSale($order->id, 1)['sale'];
+        $invoice = Invoice::query()->where('sale_id', $sale->id)->firstOrFail();
+
+        $cancelled = app(InvoiceService::class)->cancel($invoice->id, 1, 'Duplicate invoice request.');
+
+        $this->assertSame('cancelled', $cancelled->status);
+        $this->assertSame(1, $cancelled->payments()->count());
+        $this->assertSame('completed', $sale->fresh()->status);
+        $this->assertSame(1, (int) $product->fresh()->stock_qty);
     }
 
     public function test_conversion_rejects_insufficient_warehouse_stock_without_creating_a_sale(): void
