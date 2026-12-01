@@ -76,75 +76,71 @@ class ProductService{
             throw $th;
         }
     }
+    public function update(string $id, UpdateProductDTO $dto)
+    {
+        try {
+            $data = [
+                'name' => $dto->name,
+                'stock_qty' => $dto->stock_qty,
+                'cost_price' => $dto->cost_price,
+                'description' => $dto->description,
+                'sku' => $dto->sku,
+                'min_stock_level' => $dto->min_stock_level,
+                'status' => $dto->status,
+                'product_type' => $dto->product_type,
+                'selling_price' => $dto->selling_price,
+                'brand_id' => $dto->brand_id,
+                'category_id' => $dto->category_id,
+            ];
 
-
-
-
-public function update(string $id, UpdateProductDTO $dto)
-{
-    try {
-        $data = [
-            'name' => $dto->name,
-            'stock_qty' => $dto->stock_qty,
-            'cost_price' => $dto->cost_price,
-            'description' => $dto->description,
-            'sku' => $dto->sku,
-            'min_stock_level' => $dto->min_stock_level,
-            'status' => $dto->status,
-            'product_type' => $dto->product_type,
-            'selling_price' => $dto->selling_price,
-            'brand_id' => $dto->brand_id,
-            'category_id' => $dto->category_id,
-        ];
-
-        // Handle image: Check if a new file is uploaded
-        if ($dto->image instanceof UploadedFile) {
-            // Optional: Delete old image from storage if needed here
-            $data['image'] = $dto->image->store('products', 'public');
-        } elseif (is_string($dto->image)) {
-            // If it's already a string, keep the existing path
-            $data['image'] = $dto->image;
-        }
-        // If it's null, you can choose to omit it from $data so the database column isn't overwritten with null
-
-        $result = DB::transaction(function () use ($id, $data, $dto) {
-            $product = Product::query()->lockForUpdate()->findOrFail($id);
-            $quantityDifference = $dto->stock_qty - (int) $product->stock_qty;
-            $defaultWarehouseId = Warehouse::query()->where('is_default', true)->value('id');
-            $defaultStock = WarehouseStock::query()
-                ->where('warehouse_id', $defaultWarehouseId)
-                ->where('product_id', $product->id)
-                ->lockForUpdate()
-                ->first();
-
-            if ($quantityDifference < 0 && (!$defaultStock || $defaultStock->quantity < abs($quantityDifference))) {
-                throw ValidationException::withMessages([
-                    'stock_qty' => 'Stock can only be reduced by the quantity available in the default warehouse.',
-                ]);
+            // Handle image: Check if a new file is uploaded
+            if ($dto->image instanceof UploadedFile) {
+                // Optional: Delete old image from storage if needed here
+                $data['image'] = $dto->image->store('products', 'public');
+            } elseif (is_string($dto->image)) {
+                // If it's already a string, keep the existing path
+                $data['image'] = $dto->image;
             }
+            // If it's null, you can choose to omit it from $data so the database column isn't overwritten with null
 
-            $defaultStock ??= WarehouseStock::create([
-                'warehouse_id' => $defaultWarehouseId,
-                'product_id' => $product->id,
-                'quantity' => 0,
-            ]);
-            $defaultStock->increment('quantity', $quantityDifference);
+            $result = DB::transaction(function () use ($id, $data, $dto) {
+                $product = Product::query()->lockForUpdate()->findOrFail($id);
+                $quantityDifference = $dto->stock_qty - (int) $product->stock_qty;
+                $defaultWarehouseId = Warehouse::query()->where('is_default', true)->value('id');
+                $defaultStock = WarehouseStock::query()
+                    ->where('warehouse_id', $defaultWarehouseId)
+                    ->where('product_id', $product->id)
+                    ->lockForUpdate()
+                    ->first();
 
-            return $this->repo->update($id, $data);
-        });
+                if ($quantityDifference < 0 && (!$defaultStock || $defaultStock->quantity < abs($quantityDifference))) {
+                    throw ValidationException::withMessages([
+                        'stock_qty' => 'Stock can only be reduced by the quantity available in the default warehouse.',
+                    ]);
+                }
 
-        $this->clearProductRelatedCache();
+                $defaultStock ??= WarehouseStock::create([
+                    'warehouse_id' => $defaultWarehouseId,
+                    'product_id' => $product->id,
+                    'quantity' => 0,
+                ]);
+                $defaultStock->increment('quantity', $quantityDifference);
 
-        return $result;
+                return $this->repo->update($id, $data);
+            });
 
-    } catch (ValidationException $exception) {
-        throw $exception;
-    } catch (\Throwable $th) {
-        return response()->json([
-            'message' => $th->getMessage(),
-        ], 500);
+            $this->clearProductRelatedCache();
+
+            return $result;
+
+        } catch (ValidationException $exception) {
+            throw $exception;
+        } catch (\Throwable $th) {
+            return response()->json([
+                'message' => $th->getMessage(),
+            ], 500);
+        }
     }
-}
 
 
     public function getState(){
