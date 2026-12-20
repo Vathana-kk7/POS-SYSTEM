@@ -19,10 +19,15 @@ class SaleService
 {
     private const MAX_TOTAL_CENTS = 999999999999;
 
+    private readonly SystemNotificationService $notifications;
+
     public function __construct(
         private SaleRepositoryInterface $repo,
         private InvoiceService $invoiceService,
-    ) {}
+        ?SystemNotificationService $notifications = null,
+    ) {
+        $this->notifications = $notifications ?? app(SystemNotificationService::class);
+    }
 
     public function all(array $filters, int $perPage = 20): LengthAwarePaginator
     {
@@ -160,7 +165,21 @@ class SaleService
                         'reference_type' => 'sale',
                         'reference_id' => $sale->id,
                     ]);
+                    $this->notifications->notifyLowStockCrossing(
+                        $product,
+                        $stockBefore,
+                        (int) $product->stock_qty,
+                        $dto->user_id,
+                    );
                 }
+
+                $this->notifications->notifyAdminsAndManagers(
+                    $dto->user_id,
+                    'New sale recorded',
+                    "Sale {$sale->invoice_no} was completed.",
+                    'sales',
+                    '/saleorder',
+                );
 
                 return $this->repo->findById((int) $sale->id);
             });

@@ -23,7 +23,12 @@ class RoleMiddleware
             ], 401);
         }
 
-        if (!$user->role || !in_array($user->role->name, $roles)) {
+        if ($user->isAdministrator() && strcasecmp($user->role?->name ?? '', 'Super Admin') === 0) {
+            return $next($request);
+        }
+
+        $allowedRoles = array_map(fn ($role) => strtolower($role), $roles);
+        if (!$user->role || !in_array(strtolower($user->role->name), $allowedRoles, true)) {
             return response()->json([
                 'message' => 'Forbidden'
             ], 403);

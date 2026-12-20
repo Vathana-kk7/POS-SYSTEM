@@ -40,6 +40,7 @@ use App\Repositories\SupplierRepository;
 use App\Repositories\UniteRepository;
 use App\Repositories\UserRepository;
 use App\Repositories\WarehouseRepository;
+use Illuminate\Auth\Notifications\ResetPassword;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\ServiceProvider;
@@ -135,6 +136,15 @@ class AppServiceProvider extends ServiceProvider
      */
     public function boot(): void
     {
+        ResetPassword::createUrlUsing(function ($user, string $token) {
+            $query = http_build_query([
+                'token' => $token,
+                'email' => $user->getEmailForPasswordReset(),
+            ]);
+
+            return rtrim(config('app.frontend_url'), '/').'/reset-password?'.$query;
+        });
+
         RateLimiter::for('products', function ($request){
             return Limit::perMinute(300) ->by
             ( $request->user()?->id ?? $request->ip());

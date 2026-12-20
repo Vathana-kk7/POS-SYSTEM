@@ -22,7 +22,10 @@ class PendingOrderService
 {
     private const MAX_TOTAL_CENTS = 999999999999;
 
-    public function __construct(private InvoiceService $invoiceService) {}
+    public function __construct(
+        private InvoiceService $invoiceService,
+        private SystemNotificationService $notifications,
+    ) {}
 
     public function pendingOrders(string $search = '', int $perPage = 100): LengthAwarePaginator
     {
@@ -342,7 +345,21 @@ class PendingOrderService
                     'reference_type' => 'sale',
                     'reference_id' => $sale->id,
                 ]);
+                $this->notifications->notifyLowStockCrossing(
+                    $product,
+                    $stockBefore,
+                    (int) $product->stock_qty,
+                    $userId,
+                );
             }
+
+            $this->notifications->notifyAdminsAndManagers(
+                $userId,
+                'New sale recorded',
+                "Sale {$sale->invoice_no} was completed from a pending order.",
+                'sales',
+                '/saleorder',
+            );
 
             $balanceCents = $totalCents - $paidCents;
             if ($balanceCents > 0) {

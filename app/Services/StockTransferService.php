@@ -15,7 +15,10 @@ use Illuminate\Validation\ValidationException;
 
 class StockTransferService
 {
-    public function __construct(private StockTransferRepositoryInterface $repo) {}
+    public function __construct(
+        private StockTransferRepositoryInterface $repo,
+        private SystemNotificationService $notifications,
+    ) {}
 
     public function all(array $filters)
     {
@@ -131,6 +134,13 @@ class StockTransferService
                 $stockBefore = (int) $product->stock_qty;
                 $stock->decrement('quantity', $item->quantity);
                 $product->decrement('stock_qty', $item->quantity);
+                $product->refresh();
+                $this->notifications->notifyLowStockCrossing(
+                    $product,
+                    $stockBefore,
+                    (int) $product->stock_qty,
+                    $userId,
+                );
                 $movementType = 'transfer_out';
             } elseif ($operation === 'receive') {
                 $stockBefore = (int) $product->stock_qty;

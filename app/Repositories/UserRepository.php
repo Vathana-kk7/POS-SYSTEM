@@ -35,19 +35,17 @@ class UserRepository implements UserRepositoryInterface
     {
         return User::where('email', $email)->first();
     }
-    public function updateOrCreateGoogleUser(array $socialUser): User
+    public function updateOrCreateGoogleUser(array $socialUser): ?User
     {
-        return User::updateOrCreate(
-            [
-                'email' => $socialUser['email'],
-            ],
-            [
-                'name'      => $socialUser['name'],
-                'google_id' => $socialUser['id'],
-                'password'  => null,
-                'role_id'   => 3,
-            ]
-        );
+        $user = $this->findByEmail($socialUser['email']);
+
+        if (! $user || ($user->google_id && $user->google_id !== $socialUser['id'])) {
+            return null;
+        }
+
+        $user->forceFill(['google_id' => $socialUser['id']])->save();
+
+        return $user;
     }
 
 }

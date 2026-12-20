@@ -17,7 +17,18 @@ class ProductController extends Controller
 {
     public function __construct(
         private ProductService $ProductService
-    ){}
+    ) {
+        $this->middleware('permission:products.view,sales.create')->only('index');
+        $this->middleware('permission:products.view')->only([
+            'show',
+            'state',
+            'exportExcel',
+            'exportPdf',
+        ]);
+        $this->middleware('permission:products.create')->only(['store', 'import']);
+        $this->middleware('permission:products.update')->only('update');
+        $this->middleware('permission:products.delete')->only('destroy');
+    }
     public function show(string $id){
         try {
 

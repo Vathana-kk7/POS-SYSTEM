@@ -8,12 +8,14 @@ use App\Http\Requests\Purchase\StorePurchaseRequest;
 use App\Http\Requests\Purchase\UpdatePurchaseRequest;
 use App\Models\Purchase;
 use App\Services\PurchaseService;
+use App\Services\SystemNotificationService;
 use Illuminate\Validation\ValidationException;
 
 class PurchaseController extends Controller
 {
     public function __construct(
-        private PurchaseService $PurchaseService
+        private PurchaseService $PurchaseService,
+        private SystemNotificationService $notifications,
     ){}
     /**
      * Display a listing of the resource.
@@ -77,6 +79,13 @@ class PurchaseController extends Controller
                     status: $data['status'] ?? 'draft',
                 ),
                 $data['items'],
+            );
+            $this->notifications->notifyAdminsAndManagers(
+                (int) $request->user()->id,
+                'Purchase order created',
+                'A new purchase order was created.',
+                'purchases_transfers',
+                '/purchaseorder',
             );
 
             return response()->json([
@@ -145,6 +154,13 @@ class PurchaseController extends Controller
                     status: $data['status'] ?? 'draft',
                 ),
                 $data['items'],   // ← បន្ថែមនេះ
+            );
+            $this->notifications->notifyAdminsAndManagers(
+                (int) $request->user()->id,
+                'Purchase order updated',
+                'A purchase order was updated.',
+                'purchases_transfers',
+                '/purchaseorder',
             );
 
             return response()->json([

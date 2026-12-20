@@ -17,7 +17,18 @@ class CustomerController extends Controller
 {
     public function __construct(
         private CustomerService $CustomerService
-    ){}
+    ) {
+        $this->middleware('permission:customers.view')->only([
+            'index',
+            'show',
+            'stats',
+            'exportExcel',
+            'exportPdf',
+        ]);
+        $this->middleware('permission:customers.create')->only(['store', 'import']);
+        $this->middleware('permission:customers.update')->only('update');
+        $this->middleware('permission:customers.delete')->only('destroy');
+    }
     /**
      * Display a listing of the resource.
      */

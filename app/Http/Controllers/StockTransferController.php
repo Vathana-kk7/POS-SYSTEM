@@ -7,12 +7,16 @@ use App\DTO\StockTransfer\UpdateStockTransferDTO;
 use App\Http\Requests\StockTransfer\StoreStockTransferRequest;
 use App\Http\Requests\StockTransfer\UpdateStockTransferRequest;
 use App\Services\StockTransferService;
+use App\Services\SystemNotificationService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
 class StockTransferController extends Controller
 {
-    public function __construct(private StockTransferService $service) {}
+    public function __construct(
+        private StockTransferService $service,
+        private SystemNotificationService $notifications,
+    ) {}
 
     public function index(Request $request): JsonResponse
     {
@@ -72,6 +76,13 @@ class StockTransferController extends Controller
             expected_date: $data['expected_date'] ?? null,
             notes: $data['notes'] ?? null,
         ));
+        $this->notifications->notifyAdminsAndManagers(
+            (int) $request->user()->id,
+            'Stock transfer created',
+            "Transfer {$transfer->transfer_no} was created.",
+            'purchases_transfers',
+            '/transferhistory',
+        );
 
         return response()->json(['status' => 'success', 'data' => $transfer], 201);
     }
@@ -101,6 +112,13 @@ class StockTransferController extends Controller
             expected_date: $data['expected_date'] ?? null,
             notes: $data['notes'] ?? null,
         ));
+        $this->notifications->notifyAdminsAndManagers(
+            (int) $request->user()->id,
+            'Stock transfer updated',
+            "Transfer {$transfer->transfer_no} was updated.",
+            'purchases_transfers',
+            '/transferhistory',
+        );
 
         return response()->json(['status' => 'success', 'data' => $transfer]);
     }
@@ -129,6 +147,13 @@ class StockTransferController extends Controller
         ]);
 
         $transfer = $this->service->changeStatus($id, $data['status'], (int) $request->user()->id);
+        $this->notifications->notifyAdminsAndManagers(
+            (int) $request->user()->id,
+            'Stock transfer status changed',
+            "Transfer {$transfer->transfer_no} is now {$transfer->status}.",
+            'purchases_transfers',
+            '/transferhistory',
+        );
 
         return response()->json(['status' => 'success', 'data' => $transfer]);
     }

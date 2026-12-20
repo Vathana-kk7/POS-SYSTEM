@@ -7,7 +7,6 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
 use Laravel\Sanctum\HasApiTokens;
-use App\Models\Role; // 🔑 Import Role Model ឱ្យច្បាស់លាស់
 
 class User extends Authenticatable
 {
@@ -24,6 +23,10 @@ class User extends Authenticatable
         'password',
         'role_id',
         'google_id',
+        'phone',
+        'avatar',
+        'status',
+        'last_login_at',
     ];
 
     /**
@@ -44,6 +47,7 @@ class User extends Authenticatable
     protected $casts = [
         'email_verified_at' => 'datetime',
         'password' => 'hashed',
+        'last_login_at' => 'datetime',
     ];
 
     /**
@@ -52,5 +56,20 @@ class User extends Authenticatable
     public function role()
     {
         return $this->belongsTo(Role::class);
+    }
+
+    public function hasPermission(string $permission): bool
+    {
+        return $this->role?->permissions()->where('slug', $permission)->exists() ?? false;
+    }
+
+    public function hasAnyPermission(array $permissions): bool
+    {
+        return $this->role?->permissions()->whereIn('slug', $permissions)->exists() ?? false;
+    }
+
+    public function isAdministrator(): bool
+    {
+        return in_array(strtolower($this->role?->name ?? ''), ['admin', 'super admin'], true);
     }
 }

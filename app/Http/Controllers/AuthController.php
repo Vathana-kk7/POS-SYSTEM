@@ -7,14 +7,140 @@ use App\Http\Requests\Auth\RegisterRequest;
 use App\Http\Requests\Auth\LoginRequest;
 use App\DTO\Auth\RegisterDTO;
 use App\DTO\Auth\LoginDTO;
+use App\Models\User;
 use Illuminate\Http\Request;
+use Illuminate\Auth\Events\PasswordReset;
+use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Password;
+use Illuminate\Support\Facades\Storage;
+use Illuminate\Validation\Rule;
+use Illuminate\Support\Str;
 use Laravel\Socialite\Facades\Socialite;
 //AuthController
 
 class AuthController extends Controller
 {
     public function __construct(protected AuthService $auth) {}
+
+    public function profile(Request $request)
+    {
+        return $this->profileResponse($request->user());
+    }
+
+    public function updateProfile(Request $request)
+    {
+        $user = $request->user();
+        $data = $request->validate([
+            'email' => [
+                'sometimes',
+                'required',
+                'email',
+                'max:255',
+                Rule::unique('users', 'email')->ignore($user->id),
+            ],
+            'current_password' => ['required_with:email,new_password', 'string', 'current_password:web'],
+            'new_password' => ['sometimes', 'required', 'string', 'min:8', 'confirmed'],
+            'avatar' => ['sometimes', 'nullable', 'image', 'mimes:jpg,jpeg,png,webp', 'max:2048'],
+        ]);
+
+        $previousAvatar = $user->avatar;
+        if ($request->hasFile('avatar')) {
+            $user->avatar = $request->file('avatar')->store('users/avatars', 'public');
+        }
+        if (array_key_exists('email', $data)) {
+            $user->email = $data['email'];
+        }
+        if (array_key_exists('new_password', $data)) {
+            $user->password = $data['new_password'];
+        }
+        $user->save();
+
+        if (
+            $previousAvatar
+            && str_starts_with($previousAvatar, 'users/avatars/')
+            && $previousAvatar !== $user->avatar
+        ) {
+            Storage::disk('public')->delete($previousAvatar);
+        }
+
+        return $this->profileResponse($user->fresh());
+    }
+
+    public function sendPasswordResetLink(Request $request)
+    {
+        $request->validate([
+            'email' => ['required', 'email', 'max:255'],
+        ]);
+
+        $status = Password::sendResetLink($request->only('email'));
+        if ($status === Password::RESET_THROTTLED) {
+            return response()->json([
+                'message' => 'Please wait before requesting another reset link.',
+            ], 429);
+        }
+
+        return response()->json([
+            'message' => 'If an account exists for this email, a password reset link has been sent.',
+        ]);
+    }
+
+    public function resetPassword(Request $request)
+    {
+        $data = $request->validate([
+            'token' => ['required', 'string'],
+            'email' => ['required', 'email', 'max:255'],
+            'password' => ['required', 'string', 'min:8', 'confirmed'],
+        ]);
+
+        $status = Password::reset(
+            [
+                'email' => $data['email'],
+                'password' => $data['password'],
+                'password_confirmation' => $request->input('password_confirmation'),
+                'token' => $data['token'],
+            ],
+            function (User $user, string $password) {
+                $user->forceFill([
+                    'password' => Hash::make($password),
+                    'remember_token' => Str::random(60),
+                ])->save();
+
+                Event::dispatch(new PasswordReset($user));
+            }
+        );
+
+        if ($status === Password::PASSWORD_RESET) {
+            return response()->json(['message' => 'Password reset successfully.']);
+        }
+        if ($status === Password::RESET_THROTTLED) {
+            return response()->json([
+                'message' => 'Please wait before trying this reset link again.',
+            ], 429);
+        }
+
+        return response()->json([
+            'message' => 'This password reset link is invalid or expired.',
+        ], 422);
+    }
+
+    private function profileResponse(User $user)
+    {
+        $user->loadMissing('role.permissions');
+        $user->setAttribute('permissions', $user->role?->permissions->pluck('slug')->values() ?? collect());
+        $avatar = $user->avatar;
+        $user->setAttribute(
+            'avatar_url',
+            $avatar
+                ? (filter_var($avatar, FILTER_VALIDATE_URL) || str_starts_with($avatar, '/')
+                    ? $avatar
+                    : Storage::disk('public')->url($avatar))
+                : null
+        );
+
+        return response()->json($user);
+    }
 
     public function register(RegisterRequest $request)
     {

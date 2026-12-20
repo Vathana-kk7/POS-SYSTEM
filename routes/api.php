@@ -9,10 +9,13 @@ use App\Http\Controllers\CategoryController;
 use App\Http\Controllers\CustomerController;
 use App\Http\Controllers\GoodsReceiptController;
 use App\Http\Controllers\InvoiceController;
+use App\Http\Controllers\InternalMessageController;
+use App\Http\Controllers\NotificationController;
 use App\Http\Controllers\OrderController;
 use App\Http\Controllers\OrderItemController;
 use App\Http\Controllers\OrderPaymentMethodController;
 use App\Http\Controllers\ProductController;
+use App\Http\Controllers\RoleController;
 use App\Http\Controllers\PurchaseController;
 use App\Http\Controllers\PurchaseItemController;
 use App\Http\Controllers\PurchasePaymentController;
@@ -27,7 +30,14 @@ use App\Http\Controllers\WarehouseController;
 Route::middleware('web')->group(function () {
     // Public Routes
     Route::post('/login', [AuthController::class, 'login'])->name('login');
-    Route::post('/register', [AuthController::class, 'register']);
+    Route::post('/register', function () {
+        return response()->json([
+            'status' => 'error',
+            'message' => 'Public registration is disabled.',
+        ], 403);
+    });
+    Route::post('/forgot-password', [AuthController::class, 'sendPasswordResetLink'])->middleware('throttle:6,1');
+    Route::post('/reset-password', [AuthController::class, 'resetPassword'])->middleware('throttle:6,1');
     Route::get('/auth/google/redirect', [AuthController::class, 'redirectToGoogle'])->name('auth.google.redirect');
     Route::get('/auth/google', [AuthController::class, 'redirectToGoogle'])->name('auth.google.redirect.alias');
     Route::get('/auth/google/callback', [AuthController::class, 'handleGoogleCallback'])->name('auth.google.callback');
@@ -38,10 +48,50 @@ Route::middleware('web')->group(function () {
 
     // Protected Routes
     Route::middleware('auth:sanctum')->group(function () {
+        Route::get('/notifications', [NotificationController::class, 'index']);
+        Route::patch('/notifications/read-all', [NotificationController::class, 'markAllRead']);
+        Route::patch('/notifications/{id}/read', [NotificationController::class, 'markRead']);
+
+        Route::get('/messages/unread-count', [InternalMessageController::class, 'unreadCount']);
+        Route::get('/messages', [InternalMessageController::class, 'index']);
+        Route::patch('/messages/{id}/read', [InternalMessageController::class, 'markRead']);
+        Route::middleware('role:Admin,Manager')->group(function () {
+            Route::get('/messages/recipients', [InternalMessageController::class, 'recipients']);
+            Route::post('/messages', [InternalMessageController::class, 'store']);
+        });
+
         Route::post('/logout', [AuthController::class, 'logout']);
         // 🔑 បន្ថែម Route នេះសម្រាប់ឲ្យ React ទាញយក User profile តាមរយៈ Sanctum Cookie
-        Route::get('/user', function (Request $request) {
-            return response()->json($request->user());
+        Route::get('/user', [AuthController::class, 'profile']);
+        Route::patch('/user/profile', [AuthController::class, 'updateProfile']);
+
+        Route::get('/users/export', [UserController::class, 'export']);
+        Route::post('/users/bulk-action', [UserController::class, 'bulkAction']);
+        Route::patch('/users/{id}/role', [UserController::class, 'changeRole']);
+        Route::patch('/users/{id}/status', [UserController::class, 'changeStatus']);
+        Route::apiResource('users', UserController::class);
+        Route::get('/permissions', [RoleController::class, 'permissions']);
+        Route::put('/roles/{id}/permissions', [RoleController::class, 'syncPermissions']);
+        Route::apiResource('roles', RoleController::class);
+
+        Route::post('/customer/import', [CustomerController::class, 'import']);
+        Route::get('/customer/export/excel', [CustomerController::class, 'exportExcel']);
+        Route::get('/customer/export/pdf', [CustomerController::class, 'exportPdf']);
+        Route::get('/customer/stats', [CustomerController::class, 'stats']);
+        Route::apiResource('customer', CustomerController::class);
+
+        Route::get('/category/export/pdf', [CategoryController::class, 'exportPdf']);
+        Route::get('/category/export/excel', [CategoryController::class, 'exportExcel']);
+        Route::get('/category/state', [CategoryController::class, 'state']);
+        Route::post('/category/import', [CategoryController::class, 'import']);
+        Route::apiResource('category', CategoryController::class);
+
+        Route::middleware('throttle:products')->group(function () {
+            Route::get('/product/export/pdf', [ProductController::class, 'exportPdf']);
+            Route::get('/product/export/excel', [ProductController::class, 'exportExcel']);
+            Route::post('/product/import', [ProductController::class, 'import']);
+            Route::get('/product/state', [ProductController::class, 'state']);
+            Route::apiResource('product', ProductController::class);
         });
 
         // Admin Only
@@ -50,14 +100,8 @@ Route::middleware('web')->group(function () {
             Route::get('/brand/export/pdf', [BrandController::class, 'exportPdf']);
             Route::get('/brand/stats', [BrandController::class, 'stats']);
             Route::post('/brand/import', [BrandController::class, 'import']);
-            Route::apiResource('users', UserController::class);
             Route::apiResource('brand', BrandController::class);
             // exportExcel
-            Route::get('/category/export/pdf', [CategoryController::class, 'exportPdf']);
-            Route::get('/category/export/excel', [CategoryController::class, 'exportExcel']);
-            Route::get('/category/state', [CategoryController::class, 'state']);
-            Route::post('/category/import', [CategoryController::class, 'import']);
-            Route::apiResource('category', CategoryController::class);
             Route::apiResource('bank', BankController::class)->except(['index']);
             Route::apiResource('orderPaymentMethod', OrderPaymentMethodController::class);
             Route::apiResource('unite', UniteController::class);
@@ -71,13 +115,6 @@ Route::middleware('web')->group(function () {
             Route::get('/supplier/export/excel', [SupplierController::class, 'exportExcel']);
             Route::get('/supplier/export/pdf', [SupplierController::class, 'exportPdf']);
             Route::get('/supplier/stats', [SupplierController::class, 'stats']);
-            Route::middleware('throttle:products')->group(function () {
-                Route::get('/product/export/pdf', [ProductController::class, 'exportPdf']);
-                Route::get('/product/export/excel', [ ProductController::class, 'exportExcel' ]);
-                Route::post('/product/import', [ ProductController::class, 'import' ]);
-                Route::get('/product/state', [ ProductController::class, 'state' ]);
-                Route::apiResource('product', ProductController::class);
-            });
             Route::apiResource('supplier', SupplierController::class);
             Route::get('/purchase/state', [PurchaseController::class, 'getstate']);
             Route::apiResource('purchase', PurchaseController::class);
@@ -116,11 +153,6 @@ Route::middleware('web')->group(function () {
             Route::get('/invoices/{id}/timeline', [InvoiceController::class, 'timeline']);
             Route::get('/invoices/{id}/download', [InvoiceController::class, 'download']);
             Route::post('/invoices/{id}/payments', [InvoiceController::class, 'recordPayment']);
-            Route::post('/customer/import', [CustomerController::class, 'import']);
-            Route::get('/customer/export/excel', [CustomerController::class, 'exportExcel']);
-            Route::get('/customer/export/pdf', [CustomerController::class, 'exportPdf']);
-            Route::get('/customer/stats', [CustomerController::class, 'stats']);
-            Route::apiResource('customer', CustomerController::class);
             Route::get('/sales', [SaleController::class, 'index']);
             Route::post('/sales', [SaleController::class, 'store']);
             Route::get('/sales/{id}', [SaleController::class, 'show']);

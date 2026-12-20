@@ -21,7 +21,14 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
 class ProductService{
-    public function __construct(private ProductRepositoryInterface $repo){}
+    private readonly SystemNotificationService $notifications;
+
+    public function __construct(
+        private ProductRepositoryInterface $repo,
+        ?SystemNotificationService $notifications = null,
+    ) {
+        $this->notifications = $notifications ?? app(SystemNotificationService::class);
+    }
 
     private function generateBarcode(): string
     {
@@ -69,6 +76,12 @@ class ProductService{
 
                 return $product;
             });
+            $this->notifications->notifyLowStockCrossing(
+                $product,
+                max(0, (int) $product->min_stock_level) + 1,
+                (int) $product->stock_qty,
+                null,
+            );
             $this->clearProductRelatedCache();
             return $product;
 
@@ -105,6 +118,7 @@ class ProductService{
 
             $result = DB::transaction(function () use ($id, $data, $dto) {
                 $product = Product::query()->lockForUpdate()->findOrFail($id);
+                $stockBefore = (int) $product->stock_qty;
                 $quantityDifference = $dto->stock_qty - (int) $product->stock_qty;
                 $defaultWarehouseId = Warehouse::query()->where('is_default', true)->value('id');
                 $defaultStock = WarehouseStock::query()
@@ -126,12 +140,21 @@ class ProductService{
                 ]);
                 $defaultStock->increment('quantity', $quantityDifference);
 
-                return $this->repo->update($id, $data);
+                return [
+                    'product' => $this->repo->update($id, $data),
+                    'stock_before' => $stockBefore,
+                ];
             });
 
+            $this->notifications->notifyLowStockCrossing(
+                $result['product'],
+                $result['stock_before'],
+                (int) $result['product']->stock_qty,
+                null,
+            );
             $this->clearProductRelatedCache();
 
-            return $result;
+            return $result['product'];
 
         } catch (ValidationException $exception) {
             throw $exception;

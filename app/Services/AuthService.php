@@ -43,6 +43,7 @@ class AuthService
 
 
         auth()->guard('web')->login($user);
+        $user->forceFill(['last_login_at' => now()])->save();
 
 
         return [
@@ -75,9 +76,16 @@ class AuthService
 
         $user = $this->repo->updateOrCreateGoogleUser($userData);
 
+        if (! $user) {
+            return [
+                'status' => 'error',
+                'message' => 'No account exists for this Google email. Contact your administrator.',
+            ];
+        }
 
         // Login using Session Cookie
         auth()->guard('web')->login($user);
+        $user->forceFill(['last_login_at' => now()])->save();
 
         request()->session()->regenerate();
 

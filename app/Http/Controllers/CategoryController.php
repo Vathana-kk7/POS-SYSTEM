@@ -16,7 +16,18 @@ class CategoryController extends Controller
 {
     public function __construct(
         private CategoryService $CategoryService
-    ) {}
+    ) {
+        $this->middleware('permission:categories.view,sales.create')->only('index');
+        $this->middleware('permission:categories.view')->only([
+            'show',
+            'state',
+            'exportExcel',
+            'exportPdf',
+        ]);
+        $this->middleware('permission:categories.create')->only(['store', 'import']);
+        $this->middleware('permission:categories.update')->only('update');
+        $this->middleware('permission:categories.delete')->only('destroy');
+    }
 
     public function index(Request $request)
     {
