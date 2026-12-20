@@ -18,7 +18,14 @@ class SaleRepository implements SaleRepositoryInterface
 
         if (! empty($filters['search'])) {
             $search = trim($filters['search']);
-            $query->where('invoice_no', 'like', '%'.$search.'%');
+            $query->where(function ($query) use ($search) {
+                $query->where('invoice_no', 'like', '%'.$search.'%')
+                    ->orWhereHas('customer', function ($customerQuery) use ($search) {
+                        $customerQuery->where('name', 'like', '%'.$search.'%')
+                            ->orWhere('address', 'like', '%'.$search.'%');
+                    })
+                    ->orWhereHas('cashier', fn ($cashierQuery) => $cashierQuery->where('name', 'like', '%'.$search.'%'));
+            });
         }
 
         if (! empty($filters['payment_status'])) {

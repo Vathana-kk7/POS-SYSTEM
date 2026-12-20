@@ -22,7 +22,9 @@ class CustomerRepository implements CustomerRepositoryInterface{
     }
     public function all(int $perPage = 10, array $filters = [])
     {
-        $query = Customer::query()->orderByDesc('id');
+        $query = Customer::query()
+            ->withSum('sales as total_sales', 'total')
+            ->orderByDesc('id');
 
         if (!empty($filters['search'])) {
             $search = trim($filters['search']);

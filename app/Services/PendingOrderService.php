@@ -39,7 +39,8 @@ class PendingOrderService
                     ->whereHas('customer', function ($customers) use ($search) {
                         $customers
                             ->where('name', 'like', '%'.$search.'%')
-                            ->orWhere('phone', 'like', '%'.$search.'%');
+                            ->orWhere('phone', 'like', '%'.$search.'%')
+                            ->orWhere('address', 'like', '%'.$search.'%');
                     })
                     ->orWhereHas('items.product', function ($products) use ($search) {
                         $products
