@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\DTO\Sale\CreateSaleDTO;
+use App\Http\Requests\Sale\CancelSaleRequest;
 use App\Http\Requests\Sale\StoreSaleRequest;
 use App\Services\SaleService;
 use Illuminate\Http\JsonResponse;
@@ -39,7 +40,7 @@ class SaleController extends Controller
             $data = $request->validated();
             $sale = $this->saleService->create(new CreateSaleDTO(
                 idempotency_key: $data['idempotency_key'],
-                customer_id: isset($data['customer_id']) ? (int) $data['customer_id'] : null,
+                customer_id: (int) $data['customer_id'],
                 user_id: (int) $request->user()->id,
                 payment_method: $data['payment_method'],
                 amount_paid: (string) $data['amount_paid'],
@@ -74,6 +75,21 @@ class SaleController extends Controller
         return response()->json([
             'status' => 'success',
             'data' => $this->saleService->findById((int) $id),
+        ]);
+    }
+
+    public function cancel(CancelSaleRequest $request, int $id): JsonResponse
+    {
+        $sale = $this->saleService->cancel(
+            $id,
+            (int) $request->user()->id,
+            $request->validated('reason'),
+        );
+
+        return response()->json([
+            'status' => 'success',
+            'message' => 'Sale cancelled and stock restored. Payment history was retained.',
+            'data' => $sale,
         ]);
     }
 }

@@ -110,6 +110,7 @@ Route::middleware('web')->group(function () {
         // Admin + Manager
         Route::middleware('role:Admin,Manager')->group(function () {
             Route::post('/invoices/{id}/cancel', [InvoiceController::class, 'cancel']);
+            Route::post('/sales/{id}/cancel', [SaleController::class, 'cancel']);
             Route::get('/bank', [BankController::class, 'index']);
             Route::post('/supplier/import', [SupplierController::class, 'import']);
             Route::get('/supplier/export/excel', [SupplierController::class, 'exportExcel']);

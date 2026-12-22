@@ -48,13 +48,11 @@ class SaleService
                     return $existingSale;
                 }
 
-                if ($dto->customer_id !== null) {
-                    $customer = Customer::query()->lockForUpdate()->find($dto->customer_id);
-                    if (! $customer || strtolower((string) $customer->status) !== 'active') {
-                        throw ValidationException::withMessages([
-                            'customer_id' => 'The selected customer is not available for a sale.',
-                        ]);
-                    }
+                $customer = Customer::query()->lockForUpdate()->find($dto->customer_id);
+                if (! $customer || strtolower((string) $customer->status) !== 'active') {
+                    throw ValidationException::withMessages([
+                        'customer_id' => 'The selected customer is not available for a sale.',
+                    ]);
                 }
 
                 $itemsById = collect($dto->items)->keyBy(fn (array $item) => (int) $item['product_id']);
@@ -179,6 +177,7 @@ class SaleService
                     "Sale {$sale->invoice_no} was completed.",
                     'sales',
                     '/saleorder',
+                    true,
                 );
 
                 return $this->repo->findById((int) $sale->id);
@@ -191,6 +190,79 @@ class SaleService
 
             throw $exception;
         }
+
+        Cache::forget('product_state');
+        if (Cache::has('products_cache_version')) {
+            Cache::increment('products_cache_version');
+        } else {
+            Cache::put('products_cache_version', 2);
+        }
+
+        return $sale;
+    }
+
+    public function cancel(int $saleId, int $userId, string $reason): Sale
+    {
+        $sale = DB::transaction(function () use ($saleId, $userId, $reason) {
+            $sale = Sale::query()->lockForUpdate()->findOrFail($saleId);
+            if ($sale->status !== 'completed') {
+                throw ValidationException::withMessages([
+                    'sale' => 'Only completed sales can be cancelled.',
+                ]);
+            }
+
+            $items = $sale->items()->orderBy('product_id')->lockForUpdate()->get();
+            if ($items->isEmpty()) {
+                throw ValidationException::withMessages([
+                    'sale' => 'This sale has no items to restore to stock.',
+                ]);
+            }
+
+            $productIds = $items->pluck('product_id')->unique()->all();
+            $products = $this->repo->lockProducts($productIds)->keyBy('id');
+            $invoice = $sale->invoice()->lockForUpdate()->first();
+            if (! $invoice || $invoice->status === 'cancelled') {
+                throw ValidationException::withMessages([
+                    'sale' => 'The sale invoice is missing or already cancelled.',
+                ]);
+            }
+
+            foreach ($items as $item) {
+                /** @var Product|null $product */
+                $product = $products->get((int) $item->product_id);
+                if (! $product) {
+                    throw ValidationException::withMessages([
+                        'sale' => "Product {$item->product_id} could not be found to restore stock.",
+                    ]);
+                }
+
+                $stockBefore = (int) $product->stock_qty;
+                $quantity = (int) $item->quantity;
+                $stockAfter = $stockBefore + $quantity;
+                if ($stockAfter > 2147483647) {
+                    throw ValidationException::withMessages([
+                        'sale' => "Restoring {$product->name} would exceed the supported stock quantity.",
+                    ]);
+                }
+
+                $product->update(['stock_qty' => $stockAfter]);
+                StockMovement::query()->create([
+                    'product_id' => $product->id,
+                    'user_id' => $userId,
+                    'type' => 'sale_void',
+                    'quantity' => $quantity,
+                    'stock_before' => $stockBefore,
+                    'stock_after' => $stockAfter,
+                    'reference_type' => 'sale',
+                    'reference_id' => $sale->id,
+                ]);
+            }
+
+            $sale->update(['status' => 'cancelled']);
+            $this->invoiceService->cancel((int) $invoice->id, $userId, $reason);
+
+            return $this->repo->findById($saleId);
+        });
 
         Cache::forget('product_state');
         if (Cache::has('products_cache_version')) {

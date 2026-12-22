@@ -16,7 +16,7 @@ class StoreSaleRequest extends FormRequest
     {
         return [
             'idempotency_key' => ['required', 'uuid'],
-            'customer_id' => ['nullable', 'integer', 'exists:customers,id'],
+            'customer_id' => ['required', 'integer', 'exists:customers,id'],
             'payment_method' => ['required', Rule::in(['cash', 'card', 'bakong', 'bank_transfer'])],
             'amount_paid' => ['required', 'numeric', 'min:0', 'max:9999999999.99', 'regex:/^\d+(?:\.\d{1,2})?$/'],
             'discount' => ['sometimes', 'numeric', 'min:0', 'max:9999999999.99', 'regex:/^\d+(?:\.\d{1,2})?$/'],
@@ -24,6 +24,13 @@ class StoreSaleRequest extends FormRequest
             'items' => ['required', 'array', 'min:1', 'max:100'],
             'items.*.product_id' => ['required', 'integer', 'distinct', 'exists:products,id'],
             'items.*.quantity' => ['required', 'integer', 'min:1', 'max:100000'],
+        ];
+    }
+
+    public function messages(): array
+    {
+        return [
+            'customer_id.required' => 'Select a customer before completing the sale.',
         ];
     }
 }

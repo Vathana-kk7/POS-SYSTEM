@@ -6,7 +6,7 @@ class CreateSaleDTO
 {
     public function __construct(
         public string $idempotency_key,
-        public ?int $customer_id,
+        public int $customer_id,
         public int $user_id,
         public string $payment_method,
         public string $amount_paid,

@@ -15,10 +15,16 @@ class SystemNotificationService
         string $message,
         string $category,
         string $url,
+        bool $includeActor = false,
     ): void {
         $recipients = User::query()
-            ->whereHas('role', fn ($query) => $query->whereIn('name', ['Admin', 'Super Admin', 'Manager']))
-            ->when($actorId !== null, fn ($query) => $query->where('id', '!=', $actorId))
+            ->where(function ($query) use ($actorId, $includeActor) {
+                $query->whereHas('role', fn ($roleQuery) => $roleQuery->whereIn('name', ['Admin', 'Super Admin', 'Manager']));
+                if ($includeActor && $actorId !== null) {
+                    $query->orWhere($query->getModel()->getQualifiedKeyName(), $actorId);
+                }
+            })
+            ->when($actorId !== null && ! $includeActor, fn ($query) => $query->where('id', '!=', $actorId))
             ->get();
 
         if ($recipients->isNotEmpty()) {
