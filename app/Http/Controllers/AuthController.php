@@ -156,37 +156,39 @@ class AuthController extends Controller
     }
 
     public function login(LoginRequest $request)
-{
-    $result = $this->auth->login(
-        new LoginDTO(
-            $request->email,
-            $request->password
-        )
-    );
+    {
+        $result = $this->auth->login(
+            new LoginDTO(
+                $request->email,
+                $request->password
+            )
+        );
 
-    if ($result['status'] === 'error') {
-        return response()->json($result, 401);
+        if ($result['status'] === 'error') {
+            return response()->json($result, 401);
+        }
+
+        return response()->json([
+            'status' => 'success',
+            'message' => $result['message'],
+            'data' => $result['data'],
+            'token' => $result['token'],
+        ]);
     }
-
-
-
-    // បង្កើត Session ID ថ្មីផ្ញើទៅ Client (Postman នឹងទទួលCookie ត្រង់នេះ)
-    $request->session()->regenerate();
-
-    return response()->json([
-        "status" => "success",
-        "message" => $result["message"],
-        "data" => $result["data"]
-    ]);
-}
 
     //Logout
     public function logout(Request $request)
     {
-        auth()->logout();
+        $accessToken = $request->user()?->currentAccessToken();
+        if ($accessToken instanceof \Laravel\Sanctum\PersonalAccessToken) {
+            $accessToken->delete();
+        }
 
-        $request->session()->invalidate();
-        $request->session()->regenerateToken();
+        if ($request->hasSession() && auth()->guard('web')->check()) {
+            auth()->guard('web')->logout();
+            $request->session()->invalidate();
+            $request->session()->regenerateToken();
+        }
 
 
         return response()->json([

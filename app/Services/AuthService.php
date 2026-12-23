@@ -42,14 +42,15 @@ class AuthService
         }
 
 
-        auth()->guard('web')->login($user);
         $user->forceFill(['last_login_at' => now()])->save();
+        $token = $user->createToken('pos-token')->plainTextToken;
 
 
         return [
             'status'=>'success',
             'message'=>'Login successful',
-            'data'=>$user->load('role')
+            'data'=>$user->load('role'),
+            'token'=>$token,
         ];
     }
 

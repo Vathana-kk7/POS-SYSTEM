@@ -27,27 +27,29 @@ use App\Http\Controllers\UniteController;
 use App\Http\Controllers\UserController;
 use App\Http\Controllers\WarehouseController;
 
+// Public Routes
+Route::post('/login', [AuthController::class, 'login'])->middleware('throttle:6,1')->name('login');
+Route::post('/register', function () {
+    return response()->json([
+        'status' => 'error',
+        'message' => 'Public registration is disabled.',
+    ], 403);
+});
+Route::post('/forgot-password', [AuthController::class, 'sendPasswordResetLink'])->middleware('throttle:6,1');
+Route::post('/reset-password', [AuthController::class, 'resetPassword'])->middleware('throttle:6,1');
+
 Route::middleware('web')->group(function () {
-    // Public Routes
-    Route::post('/login', [AuthController::class, 'login'])->name('login');
-    Route::post('/register', function () {
-        return response()->json([
-            'status' => 'error',
-            'message' => 'Public registration is disabled.',
-        ], 403);
-    });
-    Route::post('/forgot-password', [AuthController::class, 'sendPasswordResetLink'])->middleware('throttle:6,1');
-    Route::post('/reset-password', [AuthController::class, 'resetPassword'])->middleware('throttle:6,1');
     Route::get('/auth/google/redirect', [AuthController::class, 'redirectToGoogle'])->name('auth.google.redirect');
     Route::get('/auth/google', [AuthController::class, 'redirectToGoogle'])->name('auth.google.redirect.alias');
     Route::get('/auth/google/callback', [AuthController::class, 'handleGoogleCallback'])->name('auth.google.callback');
+});
 
-    Route::get('/test-auth', function (Request $request) {
-        return $request->user();
-    })->middleware('auth:sanctum');
+Route::get('/test-auth', function (Request $request) {
+    return $request->user();
+})->middleware('auth:sanctum');
 
-    // Protected Routes
-    Route::middleware('auth:sanctum')->group(function () {
+// Protected Routes
+Route::middleware('auth:sanctum')->group(function () {
         Route::get('/notifications', [NotificationController::class, 'index']);
         Route::patch('/notifications/read-all', [NotificationController::class, 'markAllRead']);
         Route::patch('/notifications/{id}/read', [NotificationController::class, 'markRead']);
@@ -165,6 +167,5 @@ Route::middleware('web')->group(function () {
             Route::post('/orders/{id}/deposit', [OrderController::class, 'addDeposit']);
             Route::post('/orders/{id}/convert-to-sale', [OrderController::class, 'convertToSale']);
             Route::post('/orders/{id}/cancel', [OrderController::class, 'cancelPending']);
-        });
     });
 });
