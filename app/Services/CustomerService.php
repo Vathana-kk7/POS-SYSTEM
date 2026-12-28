@@ -88,7 +88,7 @@ class CustomerService{
     }
     public function stats(): array
     {
-        return Cache::store('redis')->remember(
+        return Cache::remember(
             self::STATS_CACHE_KEY,
             300,
             fn () => $this->repo->stats()
@@ -274,7 +274,7 @@ class CustomerService{
     }
     public function clearStatsCache(): void
     {
-        Cache::store('redis')->forget(self::STATS_CACHE_KEY);
+        Cache::forget(self::STATS_CACHE_KEY);
     }
     public function findById(string $id)
     {
