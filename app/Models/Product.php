@@ -4,7 +4,6 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
-use Illuminate\Support\Facades\Storage;
 
 class Product extends Model
 {
@@ -32,6 +31,11 @@ class Product extends Model
         'image_url',
     ];
 
+    public function getImageAttribute(): string
+    {
+        return $this->getImageUrlAttribute();
+    }
+
     public function getImageUrlAttribute(): string
     {
         $value = $this->attributes['image'] ?? null;
@@ -40,23 +44,22 @@ class Product extends Model
             return asset('no.png');
         }
 
-        // សម្អាត URL ចាស់ដែលជាប់ 127.0.0.1:8000/storage/ ឬ /storage/
-        $value = preg_replace('#^https?://127\.0\.0\.1:8000/storage/#', '', (string) $value);
-        $value = ltrim((string) $value, '/');
-        $value = preg_replace('#^storage/#', '', $value);
-
+        $value = preg_replace('#^https?://[^/]+/(?:public/)?storage/#', '', (string) $value);
         if (str_starts_with($value, 'http://') || str_starts_with($value, 'https://')) {
             return $value;
         }
 
-        $r2Url = rtrim((string) config('filesystems.disks.r2.url'), '/');
+        $value = ltrim((string) $value, '/');
+        $value = preg_replace('#^(?:public/)?storage/#', '', $value);
 
-        if ($r2Url !== '') {
-            $path = str_contains($value, '/') ? $value : 'products/' . $value;
-            return $r2Url . '/' . $path;
-        }
+        $path = str_contains($value, '/') ? $value : 'products/' . $value;
+        $baseUrl = rtrim(
+            config('filesystems.disks.r2.url')
+                ?: env('R2_PUBLIC_URL', 'https://pub-8f3f766f3f35427da03f412a30e5df8b.r2.dev'),
+            '/'
+        );
 
-        return Storage::disk('r2')->url($value);
+        return "{$baseUrl}/{$path}";
     }
 
     // Relationships

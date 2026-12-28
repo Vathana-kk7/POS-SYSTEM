@@ -45,7 +45,10 @@ class ProductService{
             $imagePath = null;
 
             if ($dto->image && $dto->image instanceof UploadedFile) {
-                $imagePath = $dto->image->store('products', 'public');
+                $imagePath = $dto->image->store('products', 'r2');
+                if (!$imagePath) {
+                    throw new \RuntimeException('Unable to store product image in R2.');
+                }
             } elseif (is_string($dto->image)) {
                 $imagePath = $dto->image;
             }
@@ -109,7 +112,10 @@ class ProductService{
             // Handle image: Check if a new file is uploaded
             if ($dto->image instanceof UploadedFile) {
                 // Optional: Delete old image from storage if needed here
-                $data['image'] = $dto->image->store('products', 'public');
+                $data['image'] = $dto->image->store('products', 'r2');
+                if (!$data['image']) {
+                    throw new \RuntimeException('Unable to store product image in R2.');
+                }
             } elseif (is_string($dto->image)) {
                 // If it's already a string, keep the existing path
                 $data['image'] = $dto->image;
@@ -323,11 +329,12 @@ class ProductService{
 
                         if ($sourceImagePath && file_exists($sourceImagePath)) {
                             $targetDir = 'products';
-                            Storage::disk('public')->makeDirectory($targetDir);
+                            Storage::disk('r2')->makeDirectory($targetDir);
                             $newImageName = 'products/' . uniqid() . '_' . $imageFilename;
 
-                            // Copy រូបភាពចូល storage/app/public/products/
-                            Storage::disk('public')->put($newImageName, file_get_contents($sourceImagePath));
+                            if (!Storage::disk('r2')->put($newImageName, file_get_contents($sourceImagePath))) {
+                                throw new \RuntimeException('Unable to store imported product image in R2.');
+                            }
                             $storedImagePath = $newImageName;
                         }
                     }

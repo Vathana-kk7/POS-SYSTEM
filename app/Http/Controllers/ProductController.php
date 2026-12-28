@@ -97,7 +97,7 @@ class ProductController extends Controller
     try {
         // Retrieve the existing product to get its old image path if no new file is uploaded
         $product = $this->ProductService->getProductById($id);
-        $existingImage = is_object($product) ? ($product->image ?? null) : null;
+        $existingImage = is_object($product) ? $product->getRawOriginal('image') : null;
 
         // Use the new uploaded file if present, otherwise fallback to the existing image string path
         $imageInput = $request->hasFile('image') ? $request->file('image') : $existingImage;
