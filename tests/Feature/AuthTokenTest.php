@@ -7,6 +7,7 @@ use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Schema;
+use Illuminate\Support\Facades\Storage;
 use Tests\TestCase;
 
 class AuthTokenTest extends TestCase
@@ -33,6 +34,7 @@ class AuthTokenTest extends TestCase
             $table->string('name');
             $table->string('email')->unique();
             $table->string('password');
+            $table->string('avatar')->nullable();
             $table->foreignId('role_id')->nullable();
             $table->timestamp('last_login_at')->nullable();
             $table->rememberToken();
@@ -115,5 +117,31 @@ class AuthTokenTest extends TestCase
             'samesite=none',
             strtolower($response->headers->get('Set-Cookie', ''))
         );
+    }
+
+    public function test_profile_response_rewrites_legacy_local_avatar_urls_to_r2(): void
+    {
+        Storage::fake('public');
+        Storage::fake('r2');
+        config([
+            'filesystems.disks.r2.url' => 'https://pub-8f3f766f3f35427da03f412a30e5df8b.r2.dev',
+        ]);
+        Storage::disk('public')->put('users/avatars/photo.png', 'fake image contents');
+        $user = User::create([
+            'name' => 'Test User',
+            'email' => 'user@example.test',
+            'password' => Hash::make('secret-password'),
+            'avatar' => 'http://127.0.0.1:8000/storage/users/avatars/photo.png',
+        ]);
+        $token = $user->createToken('test-token')->plainTextToken;
+
+        $this->withToken($token)
+            ->getJson('/api/user')
+            ->assertOk()
+            ->assertJsonPath(
+                'avatar_url',
+                'https://pub-8f3f766f3f35427da03f412a30e5df8b.r2.dev/users/avatars/photo.png'
+            );
+        Storage::disk('r2')->assertExists('users/avatars/photo.png');
     }
 }

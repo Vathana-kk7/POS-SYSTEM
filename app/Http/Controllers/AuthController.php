@@ -47,7 +47,11 @@ class AuthController extends Controller
 
         $previousAvatar = $user->avatar;
         if ($request->hasFile('avatar')) {
-            $user->avatar = $request->file('avatar')->store('users/avatars', 'public');
+            $avatarPath = $request->file('avatar')->store('users/avatars', 'r2');
+            if (!$avatarPath) {
+                throw new \RuntimeException('Unable to store profile photo in R2.');
+            }
+            $user->avatar = $avatarPath;
         }
         if (array_key_exists('email', $data)) {
             $user->email = $data['email'];
@@ -63,6 +67,7 @@ class AuthController extends Controller
             && $previousAvatar !== $user->avatar
         ) {
             Storage::disk('public')->delete($previousAvatar);
+            Storage::disk('r2')->delete($previousAvatar);
         }
 
         return $this->profileResponse($user->fresh());
@@ -130,14 +135,33 @@ class AuthController extends Controller
         $user->loadMissing('role.permissions');
         $user->setAttribute('permissions', $user->role?->permissions->pluck('slug')->values() ?? collect());
         $avatar = $user->avatar;
-        $user->setAttribute(
-            'avatar_url',
-            $avatar
-                ? (filter_var($avatar, FILTER_VALIDATE_URL) || str_starts_with($avatar, '/')
-                    ? $avatar
-                    : Storage::disk('public')->url($avatar))
-                : null
-        );
+        $avatarUrl = null;
+        if ($avatar) {
+            $path = preg_replace('#^https?://[^/]+/(?:public/)?storage/#', '', $avatar);
+            if (filter_var($path, FILTER_VALIDATE_URL)) {
+                $avatarUrl = $path;
+            } else {
+                $path = ltrim((string) preg_replace('#^(?:public/)?storage/#', '', $path), '/');
+                if (
+                    str_starts_with($path, 'users/avatars/')
+                    && Storage::disk('public')->exists($path)
+                    && !Storage::disk('r2')->exists($path)
+                ) {
+                    $contents = Storage::disk('public')->get($path);
+                    if ($contents === false || !Storage::disk('r2')->put($path, $contents)) {
+                        throw new \RuntimeException('Unable to migrate profile photo to R2.');
+                    }
+                }
+
+                $baseUrl = rtrim(
+                    config('filesystems.disks.r2.url')
+                        ?: env('R2_PUBLIC_URL', 'https://pub-8f3f766f3f35427da03f412a30e5df8b.r2.dev'),
+                    '/'
+                );
+                $avatarUrl = "{$baseUrl}/{$path}";
+            }
+        }
+        $user->setAttribute('avatar_url', $avatarUrl);
 
         return response()->json($user);
     }
