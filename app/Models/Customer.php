@@ -8,8 +8,10 @@ use Illuminate\Database\Eloquent\Model;
 class Customer extends Model
 {
     use HasFactory;
-    protected $table="customers";
-    protected $fillable=[
+
+    protected $table = "customers";
+
+    protected $fillable = [
         "name",
         "email",
         "phone",
@@ -18,7 +20,34 @@ class Customer extends Model
         "status",
         "image",
     ];
-    public function orders(){
+
+    protected $appends = [
+        'image_url',
+    ];
+
+    public function getImageUrlAttribute(): ?string
+    {
+        $path = $this->image;
+        if (!$path) {
+            return null;
+        }
+
+        if (str_starts_with($path, 'http://') || str_starts_with($path, 'https://')) {
+            $path = preg_replace('#^https?://[^/]+/(storage/)?#', '', $path);
+        }
+
+        $path = ltrim(preg_replace('#^(public/)?storage/#', '', $path), '/');
+        $baseUrl = rtrim(
+            config('filesystems.disks.r2.url')
+                ?: env('R2_PUBLIC_URL', 'https://pub-8f3f766f3f35427da03f412a30e5df8b.r2.dev'),
+            '/'
+        );
+
+        return "{$baseUrl}/{$path}";
+    }
+
+    public function orders()
+    {
         return $this->hasMany(Order::class);
     }
 
