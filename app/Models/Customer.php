@@ -4,6 +4,7 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Facades\Storage;
 
 class Customer extends Model
 {
@@ -32,18 +33,21 @@ class Customer extends Model
             return null;
         }
 
-        if (str_starts_with($path, 'http://') || str_starts_with($path, 'https://')) {
-            $path = preg_replace('#^https?://[^/]+/(storage/)?#', '', $path);
+        if (preg_match('#^https?://#i', $path)) {
+            $localStoragePath = preg_replace(
+                '#^https?://[^/]+/(?:public/)?storage/#i',
+                '',
+                $path
+            );
+            if ($localStoragePath === $path) {
+                return $path;
+            }
+            $path = $localStoragePath;
         }
 
-        $path = ltrim(preg_replace('#^(public/)?storage/#', '', $path), '/');
-        $baseUrl = rtrim(
-            config('filesystems.disks.r2.url')
-                ?: env('R2_PUBLIC_URL', 'https://pub-8f3f766f3f35427da03f412a30e5df8b.r2.dev'),
-            '/'
-        );
+        $path = ltrim(preg_replace('#^(?:public/)?storage/#i', '', $path), '/');
 
-        return "{$baseUrl}/{$path}";
+        return Storage::disk('public')->url($path);
     }
 
     public function orders()
