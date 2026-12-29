@@ -7,10 +7,9 @@ use Tests\TestCase;
 
 class CustomerImageUrlTest extends TestCase
 {
-    public function test_customer_profile_path_uses_the_public_storage_url(): void
+    public function test_customer_profile_path_uses_the_r2_public_url(): void
     {
         config([
-            'filesystems.disks.public.url' => 'https://api.example.test/storage',
             'filesystems.disks.r2.url' => 'https://images.example.test',
         ]);
 
@@ -19,15 +18,15 @@ class CustomerImageUrlTest extends TestCase
         ]);
 
         $this->assertSame(
-            'https://api.example.test/storage/customers/profile/photo.png',
+            'https://images.example.test/customers/profile/photo.png',
             $customer->image_url
         );
     }
 
-    public function test_legacy_local_storage_url_is_rebased_on_public_storage(): void
+    public function test_legacy_local_storage_url_is_rebased_on_r2(): void
     {
         config([
-            'filesystems.disks.public.url' => 'https://api.example.test/storage',
+            'filesystems.disks.r2.url' => 'https://images.example.test',
         ]);
 
         $customer = new Customer([
@@ -35,7 +34,7 @@ class CustomerImageUrlTest extends TestCase
         ]);
 
         $this->assertSame(
-            'https://api.example.test/storage/customers/profile/photo.png',
+            'https://images.example.test/customers/profile/photo.png',
             $customer->image_url
         );
     }

@@ -33,16 +33,16 @@ class CustomerService{
         $imagePath = null;
         try {
             if ($dto->image) {
-                $imagePath = $dto->image->store('customers/profile', 'public');
+                $imagePath = $dto->image->store('customers/profile', 'r2');
                 if (!$imagePath) {
-                    throw new \RuntimeException('Unable to store customer profile image.');
+                    throw new \RuntimeException('Unable to store customer profile image in R2.');
                 }
                 $data['image'] = $imagePath;
             }
             $result = $this->repo->create($data);
         } catch (\Throwable $exception) {
             if ($imagePath) {
-                Storage::disk('public')->delete($imagePath);
+                Storage::disk('r2')->delete($imagePath);
             }
             throw $exception;
         }
@@ -62,9 +62,9 @@ class CustomerService{
         ];
         $newImagePath = null;
         try {
-            $newImagePath = $dto->image?->store('customers/profile', 'public');
+            $newImagePath = $dto->image?->store('customers/profile', 'r2');
             if ($dto->image && !$newImagePath) {
-                throw new \RuntimeException('Unable to store customer profile image.');
+                throw new \RuntimeException('Unable to store customer profile image in R2.');
             }
             if ($newImagePath) {
                 $data['image'] = $newImagePath;
@@ -72,12 +72,13 @@ class CustomerService{
             $result = $this->repo->update($id, $data);
         } catch (\Throwable $exception) {
             if ($newImagePath) {
-                Storage::disk('public')->delete($newImagePath);
+                Storage::disk('r2')->delete($newImagePath);
             }
             throw $exception;
         }
         if ($newImagePath && $customer->image) {
             Storage::disk('public')->delete($customer->image);
+            Storage::disk('r2')->delete($customer->image);
         }
         $this->clearStatsCache();
         return $result;
